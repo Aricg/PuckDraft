@@ -27,6 +27,7 @@
 import { ref, onMounted, watch, computed, provide } from 'vue';
 import { useRouter } from 'vue-router';
 import { getPickOrder } from './utils/draftUtils.js';
+import { apiFetch } from './utils/api.js';
 
 const router = useRouter();
 
@@ -65,11 +66,14 @@ const isGameCancelled = computed(() => {
   return cancelledDate.getTime() === nextGameDay.getTime();
 });
 
-const login = (password, role, user) => {
-  const isAdminLogin = role === 'admin' && password === 'beerbeer';
-  const isPlayerLogin = role === 'player' && password === 'beer';
+const login = async (password, role, user) => {
+  const response = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role, password }),
+  });
 
-  if (isAdminLogin || isPlayerLogin) {
+  if (response.ok) {
     isAuthenticated.value = true;
     userRole.value = role;
     localStorage.setItem('isAuthenticated', 'true');
@@ -89,22 +93,33 @@ const login = (password, role, user) => {
     router.push({ name: 'Home' });
     return true; // Indicate success
   }
-  return false; // Indicate failure
+  if (response.status !== 401) throw new Error(`HTTP error! status: ${response.status}`);
+  return false; // Wrong password
 };
 
-const logout = () => {
+const forgetLogin = () => {
   isAuthenticated.value = false;
   userRole.value = null;
   loggedInUser.value = null;
+  isPlayersLoaded.value = false;
   localStorage.removeItem('isAuthenticated');
   localStorage.removeItem('userRole');
   localStorage.removeItem('loggedInUser');
   router.push({ name: 'Login' });
 };
 
+const logout = async () => {
+  try {
+    await fetch('/api/logout', { method: 'POST' });
+  } catch (error) {
+    console.error("Failed to log out on the server:", error);
+  }
+  forgetLogin();
+};
+
 const loadGameStatus = async () => {
   try {
-    const response = await fetch('/api/gamestatus');
+    const response = await apiFetch('/api/gamestatus');
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     const data = await response.json();
     // Ensure all properties exist to avoid errors in the UI
@@ -122,11 +137,12 @@ const loadGameStatus = async () => {
 
 const saveGameStatus = async () => {
   try {
-    const response = await fetch('/api/gamestatus', {
+    const response = await apiFetch('/api/gamestatus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(gameStatus.value),
     });
+    if (response.status === 401) return;
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
   } catch (error) {
     console.error("Failed to save game status:", error);
@@ -170,11 +186,12 @@ const saveTeams = async () => {
   };
 
   try {
-    const response = await fetch('/api/teams', {
+    const response = await apiFetch('/api/teams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename, teams: teamsData }),
     });
+    if (response.status === 401) return;
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     console.log(`Teams saved to ${filename}`);
   } catch (error) {
@@ -187,7 +204,7 @@ const loadTeamsForCurrentWeek = async () => {
   const weekNumber = getWeekNumber(new Date());
   const filename = `${weekNumber}.teams.json`;
   try {
-    const response = await fetch(`/api/teams?filename=${filename}`);
+    const response = await apiFetch(`/api/teams?filename=${filename}`);
     if (response.ok) {
       isNewWeek.value = false;
       const teamsData = await response.json();
@@ -261,12 +278,13 @@ const castVoteForTeam = async (team) => {
   const filename = `${weekNumber}.teams.json`;
 
   try {
-    const response = await fetch('/api/teams', {
+    const response = await apiFetch('/api/teams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename, vote: team }),
     });
 
+    if (response.status === 401) return;
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
@@ -403,7 +421,8 @@ const deletePlayer = (playerId) => {
 
 const loadPlayers = async () => {
   try {
-    const response = await fetch('/api/players');
+    const response = await apiFetch('/api/players');
+    if (response.status === 401) return;
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     const data = await response.json();
     players.value = data.map(player => {
@@ -432,11 +451,12 @@ const loadPlayers = async () => {
 const savePlayers = async () => {
   if (!isPlayersLoaded.value) return; // Do not save until initial load is complete
   try {
-    const response = await fetch('/api/players', {
+    const response = await apiFetch('/api/players', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(players.value),
     });
+    if (response.status === 401) return;
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
   } catch (error) {
     console.error("Failed to save players:", error);
@@ -445,6 +465,7 @@ const savePlayers = async () => {
 };
 
 onMounted(() => {
+  window.addEventListener('login-required', forgetLogin);
   // On page load/refresh, check if user was already logged in
   isAuthenticated.value = localStorage.getItem('isAuthenticated') === 'true';
   if (isAuthenticated.value) {

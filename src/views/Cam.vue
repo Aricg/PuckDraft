@@ -52,6 +52,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, onUnmounted } from 'vue';
+import { apiFetch } from '../utils/api.js';
 
 const imageData = ref({});
 const loading = ref(true);
@@ -84,7 +85,7 @@ const currentImage = computed(() => {
 // Load Data
 const loadImages = async () => {
   try {
-    const res = await fetch('/api/cam/images');
+    const res = await apiFetch('/api/cam/images');
     if (!res.ok) throw new Error('Failed to load images');
     imageData.value = await res.json();
     

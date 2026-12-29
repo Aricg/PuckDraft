@@ -34,7 +34,7 @@ const sortedPlayers = computed(() => {
 
 onMounted(async () => {
   try {
-    const response = await fetch('/api/players');
+    const response = await fetch('/api/player-names');
     if (!response.ok) throw new Error('Failed to fetch players list.');
     players.value = await response.json();
   } catch (err) {
@@ -44,7 +44,7 @@ onMounted(async () => {
 });
 
 
-const handleLogin = (role) => {
+const handleLogin = async (role) => {
   let user = null;
   if (role === 'player') {
     if (!selectedPlayerId.value) {
@@ -54,11 +54,12 @@ const handleLogin = (role) => {
     user = players.value.find(p => p.id === selectedPlayerId.value);
   }
 
-  const success = login(password.value, role, user);
-  if (!success) {
-    error.value = 'Incorrect password.';
-  } else {
-    error.value = '';
+  try {
+    const success = await login(password.value, role, user);
+    error.value = success ? '' : 'Incorrect password.';
+  } catch (err) {
+    error.value = 'Could not log in. Please try again.';
+    console.error("Login failed:", err);
   }
 };
 </script>

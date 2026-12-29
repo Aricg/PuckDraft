@@ -3,11 +3,19 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const http = require('http'); // For the hit counter
+const crypto = require('crypto');
 const app = express();
 
 // --- Configuration ---
 const PORT = process.env.PORT || 5173;
 const API_KEY = process.env.API_KEY; 
+// Shared login passwords, one per role. Without them nobody can log in.
+const PASSWORDS = {
+    player: process.env.PLAYER_PASSWORD,
+    admin: process.env.ADMIN_PASSWORD
+};
+// Signs the login cookie. Without it, a restart logs everybody out.
+const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const UPLOAD_DIR = path.join(__dirname, 'public/uploads');
 const DATA_DIR = path.join(__dirname, 'data');
 
@@ -69,6 +77,7 @@ setInterval(() => {
 }, 60000);
 
 // --- Middleware ---
+app.set('trust proxy', 'loopback'); // Nginx says whether the visitor used HTTPS
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -93,6 +102,74 @@ const requireApiKey = (req, res, next) => {
 
     return res.status(403).send('Forbidden: Invalid API Key. Send in URL (?api_key=...) or Header (x-api-key).');
 };
+
+// --- Login ---
+// The cookie holds the role and an expiry date, signed so that it cannot be forged.
+const SESSION_COOKIE = 'puckdraft_session';
+const SESSION_MS = 365 * 24 * 60 * 60 * 1000;
+
+function sameText(a, b) {
+    const hash = (text) => crypto.createHash('sha256').update(String(text)).digest();
+    return crypto.timingSafeEqual(hash(a), hash(b));
+}
+
+// The password is part of the signature, so changing it ends the old logins.
+function sign(role, expires) {
+    return crypto.createHmac('sha256', SESSION_SECRET)
+        .update(`${role}.${expires}.${PASSWORDS[role]}`).digest('hex');
+}
+
+function sessionRole(req) {
+    const cookie = (req.headers.cookie || '').split(';')
+        .map(part => part.trim())
+        .find(part => part.startsWith(`${SESSION_COOKIE}=`));
+    if (!cookie) return null;
+
+    const [role, expires, signature] = cookie.slice(SESSION_COOKIE.length + 1).split('.');
+    if (!Object.hasOwn(PASSWORDS, role) || !PASSWORDS[role]) return null;
+    if (!signature || !sameText(signature, sign(role, expires))) return null;
+    return Number(expires) > Date.now() ? role : null;
+}
+
+const requireLogin = (req, res, next) => {
+    if (sessionRole(req)) return next();
+    res.status(401).json({ message: 'Please log in' });
+};
+
+const requireAdmin = (req, res, next) => {
+    if (sessionRole(req) === 'admin') return next();
+    res.status(403).json({ message: 'Admins only' });
+};
+
+const cookieOptions = (req) => ({ httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/' });
+
+// Names for the login page: the only player data served without a login.
+app.get('/api/player-names', (req, res) => {
+    try {
+        const players = JSON.parse(fs.readFileSync(PLAYERS_FILE, 'utf-8'));
+        res.json(players.map(({ id, name }) => ({ id, name })));
+    } catch (e) {
+        res.status(500).json({ message: 'Error reading player data' });
+    }
+});
+
+app.post('/api/login', (req, res) => {
+    const { role, password } = req.body || {};
+    if (!Object.hasOwn(PASSWORDS, role) || !PASSWORDS[role] || !sameText(password, PASSWORDS[role])) {
+        return res.status(401).json({ message: 'Incorrect password.' });
+    }
+    const expires = Date.now() + SESSION_MS;
+    res.cookie(SESSION_COOKIE, `${role}.${expires}.${sign(role, expires)}`, { ...cookieOptions(req), maxAge: SESSION_MS });
+    res.json({ role });
+});
+
+app.post('/api/logout', (req, res) => {
+    res.clearCookie(SESSION_COOKIE, cookieOptions(req));
+    res.json({ message: 'Logged out' });
+});
+
+// Everything below needs a login, except the camera's own upload address.
+app.use(['/api', '/uploads'], requireLogin);
 
 // --- Camera Upload Endpoint ---
 const storage = multer.diskStorage({
@@ -217,7 +294,7 @@ app.get('/api/gamestatus', (req, res) => {
     }
 });
 
-app.post('/api/gamestatus', (req, res) => {
+app.post('/api/gamestatus', requireAdmin, (req, res) => {
     try {
         fs.writeFileSync(GAME_STATUS_FILE, JSON.stringify(req.body, null, 2), 'utf-8');
         res.json({ message: 'Game status saved' });
@@ -226,11 +303,14 @@ app.post('/api/gamestatus', (req, res) => {
     }
 });
 
+// The only file names the teams API may open, such as 51.teams.json.
+const TEAMS_FILE = /^\d{1,4}\.teams\.json$/;
+
 // 3. Previous Games API
 app.get('/api/previous-games', (req, res) => {
     try {
         const files = fs.readdirSync(DATA_DIR);
-        const teamFiles = files.filter(file => /^\d+\.teams\.json$/.test(file));
+        const teamFiles = files.filter(file => TEAMS_FILE.test(file));
         res.json(teamFiles);
     } catch (e) {
         res.status(500).json({ message: 'Error reading game files' });
@@ -240,7 +320,7 @@ app.get('/api/previous-games', (req, res) => {
 // 4. Teams API
 app.get('/api/teams', (req, res) => {
     const filename = req.query.filename;
-    if (!filename) return res.status(400).json({ message: 'Missing filename' });
+    if (typeof filename !== 'string' || !TEAMS_FILE.test(filename)) return res.status(400).json({ message: 'Invalid filename' });
     
     const filePath = path.join(DATA_DIR, filename);
     if (fs.existsSync(filePath)) {
@@ -251,8 +331,8 @@ app.get('/api/teams', (req, res) => {
 });
 
 app.post('/api/teams', (req, res) => {
-    const { filename, teams, score, vote } = req.body;
-    if (!filename) return res.status(400).json({ message: 'Missing filename' });
+    const { filename, teams, score, vote } = req.body || {};
+    if (typeof filename !== 'string' || !TEAMS_FILE.test(filename)) return res.status(400).json({ message: 'Invalid filename' });
     
     const filePath = path.join(DATA_DIR, filename);
     

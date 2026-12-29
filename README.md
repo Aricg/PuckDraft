@@ -10,7 +10,7 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 - **Manual Adjustments:** Allows dragging and dropping players between generated teams for final tweaks.
 - **Leaderboard:** View ranked active players on a separate `/leader` page.
 - **Dark Mode:** Includes a theme toggle.
-- **Data Persistence:** Player data is saved to `data/players.json` via the Vite development server middleware.
+- **Data Persistence:** Player data is saved to `data/players.json` by `server.js`.
 
 ## Example Screenshot
 
@@ -22,12 +22,27 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
     ```bash
     npm install
     ```
-2.  **Run Development Server:**
+2.  **Run the development servers**, each in its own terminal:
+    ```bash
+    PORT=3000 PLAYER_PASSWORD=player ADMIN_PASSWORD=admin node server.js
+    ```
     ```bash
     npm run serve
     ```
     The application will be available at `http://localhost:5173` (or the next available port).
+3.  **Run in production:** `npm run build`, then `npm start` with the settings below.
+
+## Settings
+
+`server.js` reads these environment variables:
+
+| Name | Purpose |
+| --- | --- |
+| `PLAYER_PASSWORD`, `ADMIN_PASSWORD` | The shared login passwords. Without them nobody can log in. |
+| `SESSION_SECRET` | Signs the login cookie. Any long random text. Without it, a restart logs everybody out. |
+| `API_KEY` | Key the rink camera sends with its pictures to `/cam`. |
+| `PORT` | Defaults to 5173. |
 
 ## Data Storage
 
-During development (`npm run serve`), player data is read from and written to `data/players.json` using custom Vite middleware.
+`server.js` keeps the roster, teams and scores as JSON files in `data/`. Reading or changing them requires a login.

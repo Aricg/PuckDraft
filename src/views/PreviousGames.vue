@@ -35,17 +35,18 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue';
+import { apiFetch } from '../utils/api.js';
 
 const games = ref([]);
 const loading = ref(true);
 
 const fetchPreviousGames = async () => {
   try {
-    const response = await fetch('/api/previous-games');
+    const response = await apiFetch('/api/previous-games');
     const filenames = await response.json();
 
     const gamePromises = filenames.map(async (filename) => {
-      const res = await fetch(`/api/teams?filename=${filename}`);
+      const res = await apiFetch(`/api/teams?filename=${filename}`);
       const data = await res.json();
       return {
         filename,
@@ -69,7 +70,7 @@ const fetchPreviousGames = async () => {
 
 const saveScore = async (game) => {
   try {
-    const response = await fetch('/api/teams', {
+    const response = await apiFetch('/api/teams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -5,6 +5,7 @@
   "scripts": {
     "serve": "vite",
     "start": "node server.js",
+    "test": "node --test test/",
     "build": "vite build",
     "preview": "vite preview"
   },

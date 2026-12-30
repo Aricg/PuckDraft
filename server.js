@@ -4,11 +4,13 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http'); // For the hit counter
 const crypto = require('crypto');
+const addFishTank = require('./fishtank.js');
 const app = express();
 
 // --- Configuration ---
 const PORT = process.env.PORT || 5173;
 const API_KEY = process.env.API_KEY; 
+const FISHTANK_API_KEY = process.env.FISHTANK_API_KEY;
 // Everybody signs in with Google; there are no passwords.
 const GOOGLE = {
     clientId: process.env.GOOGLE_CLIENT_ID,
@@ -86,7 +88,8 @@ app.use(express.urlencoded({ extended: true }));
 
 // Hit Counter Middleware
 app.use((req, res, next) => {
-    hitCount++;
+    // The fish tank camera and its page ask all the time: they are not visits.
+    if (!/^\/(api\/)?cam\/live/.test(req.path)) hitCount++;
     next();
 });
 
@@ -375,6 +378,14 @@ app.post('/cam', requireApiKey, upload.single('imageFile'), (req, res) => {
     
     console.log(`Received image from ${req.body.name || 'unknown'}: ${req.file.filename}`);
     res.send('Upload successful');
+});
+
+// --- Fish tank, live and for admins only ---
+addFishTank(app, {
+    apiKey: FISHTANK_API_KEY,
+    sameText,
+    requireAdmin,
+    isAdmin: (req) => sessionRole(req) === 'admin'
 });
 
 // 5. Camera Images API

@@ -1,5 +1,7 @@
 <template>
   <div class="cam-container">
+    <FishTank v-if="userRole === 'admin'" />
+
     <h2>Ice Cam</h2>
     
     <div v-if="loading" class="loading">Loading cameras...</div>
@@ -51,8 +53,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, onUnmounted } from 'vue';
+import { ref, computed, inject, onMounted, watch, onUnmounted } from 'vue';
 import { apiFetch } from '../utils/api.js';
+import FishTank from '../components/FishTank.vue';
+
+const userRole = inject('userRole');
 
 const imageData = ref({});
 const loading = ref(true);

@@ -133,6 +133,7 @@ function readCookie(req, name) {
 const readPlayers = () => JSON.parse(fs.readFileSync(PLAYERS_FILE, 'utf-8'));
 
 // Which Google account belongs to which player: { googleId: { playerId, email, name } }.
+// "admin": true makes the account an admin. It can only be set by hand in the file on the server.
 // Kept apart from players.json, which every player can read and save.
 const LINKS_FILE = path.join(DATA_DIR, 'google-links.json');
 const readLinks = () => fs.existsSync(LINKS_FILE) ? JSON.parse(fs.readFileSync(LINKS_FILE, 'utf-8')) : {};
@@ -149,7 +150,7 @@ function linkedPlayer(googleId) {
     return readPlayers().find(player => player.id === links[googleId].playerId) || null;
 }
 
-// { role: 'admin' }, { role: 'player', googleId, player }, { role: null, googleId } before
+// { role: 'admin' } with or without a player, { role: 'player', googleId, player }, { role: null, googleId } before
 // a name is picked, or null. Looked up each time, so unlinking a name ends its login at once.
 function readSession(req) {
     const [who, expires, signature] = readCookie(req, SESSION_COOKIE).split('.');
@@ -157,7 +158,8 @@ function readSession(req) {
     if (!sameText(signature, sign(who, expires)) || !(Number(expires) > Date.now())) return null;
     if (who === 'admin') return { role: 'admin' };
     const player = linkedPlayer(who);
-    return { role: player ? 'player' : null, googleId: who, player };
+    if (!player) return { role: null, googleId: who, player };
+    return { role: readLinks()[who].admin === true ? 'admin' : 'player', googleId: who, player };
 }
 
 const sessionRole = (req) => readSession(req)?.role || null;

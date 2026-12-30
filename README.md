@@ -49,7 +49,8 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 ## Logging in
 
 Players sign in with Google. The first time, they pick their name from the roster, and the account is then tied to it.
-An admin can undo that with "Unlink Google" next to the name. Admins use the password on `/login`.
+An admin can undo that with "Unlink Google" next to the name. Admins use the password on `/login`,
+or their own Google account if it has `"admin": true` in `data/google-links.json`.
 
 `/`, `/privacy` and `/terms` are public pages in `public/`; `server.js` serves them, so `npm run serve` alone does not.
 

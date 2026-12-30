@@ -3,7 +3,13 @@
     <header class="app-header" v-if="isAuthenticated">
       <h1>FNHL beer league</h1>
       <nav>
-        <router-link to="/">Home</router-link> |
+        <template v-if="userRole === 'admin'">
+          <router-link to="/">Admin Home</router-link> |
+          <router-link to="/player">Player Home</router-link> |
+        </template>
+        <template v-else>
+          <router-link to="/">Home</router-link> |
+        </template>
         <router-link to="/pick">Top Pick?</router-link> |
         <router-link to="/previous-games">Previous Games</router-link> |
         <router-link to="/cam">Cam</router-link>
@@ -16,7 +22,8 @@
 
     <main>
       <!-- Router view renders the component for the current route -->
-      <router-view />
+      <!-- The key makes the two home views separate pages, because they share a component -->
+      <router-view :key="$route.path" />
     </main>
 
   </div>

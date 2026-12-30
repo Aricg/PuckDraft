@@ -15,6 +15,13 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/player', // What a player sees, for admins
+    name: 'PlayerHome',
+    component: Home,
+    props: { asPlayer: true },
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/login',
     name: 'Login',
     component: Login,

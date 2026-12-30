@@ -190,7 +190,7 @@
                       @dragstart="onDragStart($event, player, 'Light')"
                       @dragend="onDragEnd"
                       @click="handlePlayerSwapClick(player, 'Light')"
-                      :class="{ 'selected-for-swap': selectedForSwapLight && selectedForSwapLight.id === player.id }"
+                      :class="{ 'selected-for-swap': userRole === 'admin' && selectedForSwapLight && selectedForSwapLight.id === player.id }"
                     >
                         {{ player.name }} ({{ player.position }})
                     </li>
@@ -213,14 +213,14 @@
                        @dragstart="onDragStart($event, player, 'Dark')"
                        @dragend="onDragEnd"
                        @click="handlePlayerSwapClick(player, 'Dark')"
-                       :class="{ 'selected-for-swap': selectedForSwapDark && selectedForSwapDark.id === player.id }"
+                       :class="{ 'selected-for-swap': userRole === 'admin' && selectedForSwapDark && selectedForSwapDark.id === player.id }"
                      >
                         {{ player.name }} ({{ player.position }})
                     </li>
                 </ul>
             </div>
         </div>
-        <div class="swap-controls" v-if="selectedForSwapLight && selectedForSwapDark">
+        <div class="swap-controls" v-if="userRole === 'admin' && selectedForSwapLight && selectedForSwapDark">
           <div class="swap-preview" v-if="swapPreview && userRole === 'admin'">
             <p>
               Light
@@ -252,7 +252,9 @@ import { inject, ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
 // Inject data and methods provided by App.vue
 const players = inject('players');
-const userRole = inject('userRole');
+const props = defineProps({ asPlayer: Boolean });
+const realRole = inject('userRole');
+const userRole = computed(() => props.asPlayer ? 'player' : realRole.value);
 const loggedInUser = inject('loggedInUser');
 const nextGameDate = inject('nextGameDate');
 const isGameCancelled = inject('isGameCancelled');
@@ -265,7 +267,10 @@ const isTeamsLocked = inject('isTeamsLocked');
 const toggleTeamsLock = inject('toggleTeamsLock');
 const castVoteForTeam = inject('castVoteForTeam');
 const compositionId = inject('compositionId');
-const handlePlayerSwapClick = inject('handlePlayerSwapClick');
+const selectForSwap = inject('handlePlayerSwapClick');
+const handlePlayerSwapClick = (player, team) => {
+  if (userRole.value === 'admin') selectForSwap(player, team);
+};
 const executeSwap = inject('executeSwap');
 const selectedForSwapLight = inject('selectedForSwapLight');
 const selectedForSwapDark = inject('selectedForSwapDark');

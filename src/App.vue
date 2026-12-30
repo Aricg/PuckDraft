@@ -66,22 +66,6 @@ const isGameCancelled = computed(() => {
   return cancelledDate.getTime() === nextGameDay.getTime();
 });
 
-// Players come in through Google; only admins have a password.
-const loginAdmin = async (password) => {
-  const response = await fetch('/api/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role: 'admin', password }),
-  });
-
-  if (response.ok) {
-    window.location.assign('/'); // Starts the app again, now logged in
-    return true;
-  }
-  if (response.status !== 401) throw new Error(`HTTP error! status: ${response.status}`);
-  return false; // Wrong password
-};
-
 const forgetLogin = () => {
   isAuthenticated.value = false;
   userRole.value = null;
@@ -852,7 +836,6 @@ const executeSwap = () => {
 
 
 // --- Provide data and methods to child components ---
-provide('loginAdmin', loginAdmin);
 provide('linkedAccounts', linkedAccounts);
 provide('unlinkGoogle', unlinkGoogle);
 provide('isAuthenticated', isAuthenticated);

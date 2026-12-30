@@ -9,8 +9,7 @@ const app = express();
 // --- Configuration ---
 const PORT = process.env.PORT || 5173;
 const API_KEY = process.env.API_KEY; 
-// The admins' shared password. Players sign in with Google.
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+// Everybody signs in with Google; there are no passwords.
 const GOOGLE = {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
@@ -108,7 +107,7 @@ const requireApiKey = (req, res, next) => {
 };
 
 // --- Login ---
-// The signed cookie holds either "admin" or the ID of a Google account, and an expiry date.
+// The signed cookie holds the ID of a Google account and an expiry date.
 const SESSION_COOKIE = 'puckdraft_session';
 const SESSION_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -117,10 +116,8 @@ function sameText(a, b) {
     return crypto.timingSafeEqual(hash(a), hash(b));
 }
 
-// The password is part of the admin signature, so changing it ends the old admin logins.
-function sign(who, expires) {
-    const text = who === 'admin' ? `admin.${expires}.${ADMIN_PASSWORD}` : `google:${who}.${expires}`;
-    return crypto.createHmac('sha256', SESSION_SECRET).update(text).digest('hex');
+function sign(googleId, expires) {
+    return crypto.createHmac('sha256', SESSION_SECRET).update(`google:${googleId}.${expires}`).digest('hex');
 }
 
 function readCookie(req, name) {
@@ -150,13 +147,12 @@ function linkedPlayer(googleId) {
     return readPlayers().find(player => player.id === links[googleId].playerId) || null;
 }
 
-// { role: 'admin' } with or without a player, { role: 'player', googleId, player }, { role: null, googleId } before
+// { role: 'admin' or 'player', googleId, player }, { role: null, googleId } before
 // a name is picked, or null. Looked up each time, so unlinking a name ends its login at once.
 function readSession(req) {
     const [who, expires, signature] = readCookie(req, SESSION_COOKIE).split('.');
-    if (!signature || !(who === 'admin' ? ADMIN_PASSWORD : /^\d+$/.test(who))) return null;
+    if (!signature || !/^\d+$/.test(who)) return null;
     if (!sameText(signature, sign(who, expires)) || !(Number(expires) > Date.now())) return null;
-    if (who === 'admin') return { role: 'admin' };
     const player = linkedPlayer(who);
     if (!player) return { role: null, googleId: who, player };
     return { role: readLinks()[who].admin === true ? 'admin' : 'player', googleId: who, player };
@@ -189,15 +185,6 @@ app.get('/api/me', (req, res) => {
         player: player ? { id: player.id, name: player.name } : null,
         mustPickName: Boolean(session && !session.role)
     });
-});
-
-app.post('/api/login', (req, res) => {
-    const { role, password } = req.body || {};
-    if (role !== 'admin' || !ADMIN_PASSWORD || !sameText(password, ADMIN_PASSWORD)) {
-        return res.status(401).json({ message: 'Incorrect password.' });
-    }
-    startSession(req, res, 'admin');
-    res.json({ role });
 });
 
 app.post('/api/logout', (req, res) => {

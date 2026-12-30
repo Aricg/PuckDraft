@@ -11,7 +11,7 @@ const syncLogin = async () => {
     if (role) {
       localStorage.setItem('isAuthenticated', 'true');
       localStorage.setItem('userRole', role);
-      localStorage.setItem('loggedInUser', JSON.stringify(player || { name: 'Admin', id: 'admin' }));
+      localStorage.setItem('loggedInUser', JSON.stringify(player));
     } else {
       ['isAuthenticated', 'userRole', 'loggedInUser'].forEach(key => localStorage.removeItem(key));
     }

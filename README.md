@@ -24,7 +24,7 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
     ```
 2.  **Run the development servers**, each in its own terminal:
     ```bash
-    PORT=3000 ADMIN_PASSWORD=admin node server.js
+    PORT=3000 GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... GOOGLE_REDIRECT_URI=http://localhost:5173/auth/google/callback node server.js
     ```
     ```bash
     npm run serve
@@ -38,7 +38,6 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 
 | Name | Purpose |
 | --- | --- |
-| `ADMIN_PASSWORD` | The admins' shared login password. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client players sign in with. |
 | `GOOGLE_REDIRECT_URI` | The callback registered with Google. Defaults to `https://fnhl.ca/auth/google/callback`. |
 | `GOOGLE_TOKEN_URL` | Where to trade Google's code for the account. Defaults to Google; set it when the app can only reach a local proxy. |
@@ -49,8 +48,8 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 ## Logging in
 
 Players sign in with Google. The first time, they pick their name from the roster, and the account is then tied to it.
-An admin can undo that with "Unlink Google" next to the name. Admins use the password on `/login`,
-or their own Google account if it has `"admin": true` in `data/google-links.json`.
+An admin can undo that with "Unlink Google" next to the name. An admin is an account with
+`"admin": true` in `data/google-links.json`, set by hand on the server.
 
 `/`, `/privacy` and `/terms` are public pages in `public/`; `server.js` serves them, so `npm run serve` alone does not.
 

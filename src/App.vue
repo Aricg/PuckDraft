@@ -454,8 +454,31 @@ const loadPlayers = async () => {
   }
 };
 
+// For players: save one change through its own address, and show the server's version if it says no.
+const savePlayerChange = async (url, body) => {
+  try {
+    const response = await apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (response.ok || response.status === 401) return;
+    alert((await response.json()).message);
+  } catch (error) {
+    console.error("Failed to save:", error);
+    alert('Failed to save. Please try again.');
+  }
+  loadPlayers();
+};
+
+const saveMyStatus = (player) => {
+  if (userRole.value === 'admin') return; // savePlayers() does it
+  savePlayerChange('/api/me/status', { active: player.active, waitlisted: player.waitlisted });
+};
+
 const savePlayers = async () => {
   if (!isPlayersLoaded.value) return; // Do not save until initial load is complete
+  if (userRole.value !== 'admin') return; // Players save only their own status and votes
   try {
     const response = await apiFetch('/api/players', {
       method: 'POST',
@@ -485,7 +508,7 @@ watch(players, savePlayers, { deep: true });
 
 
 watch([isPlayersLoaded, isNewWeek], ([playersLoaded, newWeek]) => {
-  if (playersLoaded && newWeek) {
+  if (playersLoaded && newWeek && userRole.value === 'admin') {
     console.log("New week detected; clearing player waitlist statuses.");
     players.value.forEach(p => {
       p.waitlisted = false;
@@ -531,6 +554,9 @@ const vote = (winnerId) => {
   const loser = playerA.value.id === winnerId ? players.value.find(p => p.id === playerB.value.id) : players.value.find(p => p.id === playerA.value.id);
   if (winner) winner.wins++;
   if (loser) loser.losses++;
+  if (winner && loser && userRole.value !== 'admin') {
+    savePlayerChange('/api/pick', { winnerId: winner.id, loserId: loser.id });
+  }
   getRandomPair();
 };
 
@@ -788,6 +814,7 @@ const onDrop = (event, targetTeam) => {
 };
 
 const handlePlayerSwapClick = (playerToSelect, teamName) => {
+  if (userRole.value !== 'admin') return;
   if (teamName === 'Light') {
     if (selectedForSwapLight.value && selectedForSwapLight.value.id === playerToSelect.id) {
       selectedForSwapLight.value = null; // Deselect if clicking the same player
@@ -836,6 +863,7 @@ const executeSwap = () => {
 
 
 // --- Provide data and methods to child components ---
+provide('saveMyStatus', saveMyStatus);
 provide('linkedAccounts', linkedAccounts);
 provide('unlinkGoogle', unlinkGoogle);
 provide('isAuthenticated', isAuthenticated);

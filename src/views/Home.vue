@@ -133,7 +133,7 @@
               In
             </label>
             <label :style="{ visibility: waitlistVisibility(player) }">
-              <input type="checkbox" v-model="player.waitlisted" :disabled="(userRole === 'player' && player.id !== loggedInUser?.id) || player.active">
+              <input type="checkbox" v-model="player.waitlisted" @change="saveMyStatus(player)" :disabled="(userRole === 'player' && player.id !== loggedInUser?.id) || player.active">
               Waitlist
             </label>
             <label v-if="userRole === 'admin'" class="balance-control">
@@ -149,7 +149,7 @@
     </section>
 
      <!-- Team Generation Trigger -->
-     <section class="team-generation">
+     <section class="team-generation" v-if="userRole === 'admin'">
         <h2>Generate Teams</h2>
         <div class="draft-options">
           <label>Draft Type:</label>
@@ -186,7 +186,7 @@
                     <li
                       v-for="player in teamLight"
                       :key="player.id"
-                      draggable="true"
+                      :draggable="userRole === 'admin'"
                       @dragstart="onDragStart($event, player, 'Light')"
                       @dragend="onDragEnd"
                       @click="handlePlayerSwapClick(player, 'Light')"
@@ -209,7 +209,7 @@
                      <li
                        v-for="player in teamDark"
                        :key="player.id"
-                       draggable="true"
+                       :draggable="userRole === 'admin'"
                        @dragstart="onDragStart($event, player, 'Dark')"
                        @dragend="onDragEnd"
                        @click="handlePlayerSwapClick(player, 'Dark')"
@@ -387,6 +387,7 @@ const displayRoster = computed(() => {
 
 const addPlayer = inject('addPlayer');
 const deletePlayer = inject('deletePlayer');
+const saveMyStatus = inject('saveMyStatus');
 const linkedAccounts = inject('linkedAccounts');
 const unlinkGoogle = inject('unlinkGoogle');
 // vote is removed
@@ -426,6 +427,7 @@ const handleActiveToggle = (player) => {
   if (player.active && player.waitlisted) {
     player.waitlisted = false;
   }
+  saveMyStatus(player);
 };
 
 // Inject refs needed for this view

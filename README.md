@@ -50,6 +50,7 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 Players sign in with Google. The first time, they pick their name from the roster, and the account is then tied to it.
 An admin can undo that with "Unlink Google" next to the name. An admin is an account with
 `"admin": true` in `data/google-links.json`, set by hand on the server.
+Players can only change their own in/out and waitlist status and vote; the server refuses everything else.
 
 `/`, `/privacy` and `/terms` are public pages in `public/`; `server.js` serves them, so `npm run serve` alone does not.
 

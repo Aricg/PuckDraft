@@ -23,10 +23,10 @@
         <div class="score-section">
           <h4>Final Score</h4>
           <div class="score-inputs">
-            <label>Light: <input type="number" v-model.number="game.score.light" min="0"></label>
-            <label>Dark: <input type="number" v-model.number="game.score.dark" min="0"></label>
+            <label>Light: <input type="number" v-model.number="game.score.light" min="0" :disabled="userRole !== 'admin'"></label>
+            <label>Dark: <input type="number" v-model.number="game.score.dark" min="0" :disabled="userRole !== 'admin'"></label>
           </div>
-          <button @click="saveScore(game)">Save Score</button>
+          <button v-if="userRole === 'admin'" @click="saveScore(game)">Save Score</button>
         </div>
       </div>
     </div>
@@ -34,9 +34,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, inject } from 'vue';
 import { apiFetch } from '../utils/api.js';
 
+const userRole = inject('userRole');
 const games = ref([]);
 const loading = ref(true);
 

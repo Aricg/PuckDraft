@@ -435,12 +435,57 @@ app.get('/api/players', (req, res) => {
     }
 });
 
-app.post('/api/players', (req, res) => {
+app.post('/api/players', requireAdmin, (req, res) => {
     try {
         fs.writeFileSync(PLAYERS_FILE, JSON.stringify(req.body, null, 2), 'utf-8');
         res.json({ message: 'Players saved successfully' });
     } catch (e) {
         res.status(500).json({ message: 'Error saving player data' });
+    }
+});
+
+const savePlayers = (players) => fs.writeFileSync(PLAYERS_FILE, JSON.stringify(players, null, 2), 'utf-8');
+const isIn = (player) => player.active !== false; // Same default as in App.vue
+const isGoalie = (player) => player.position === 'G';
+
+// What players may change themselves: whether they are in, or on the waitlist. Same limits as in Home.vue.
+const MAX_SKATERS = 20;
+const MAX_GOALIES = 2;
+app.post('/api/me/status', (req, res) => {
+    const { active, waitlisted } = req.body || {};
+    if (typeof active !== 'boolean' || typeof waitlisted !== 'boolean') return res.status(422).json({ message: 'Invalid status' });
+    try {
+        const players = readPlayers();
+        const me = players.find(player => player.id === readSession(req).player.id);
+        const sameKind = players.filter(player => isIn(player) && isGoalie(player) === isGoalie(me)).length;
+        if (active && !isIn(me) && sameKind >= (isGoalie(me) ? MAX_GOALIES : MAX_SKATERS)) {
+            return res.status(409).json({ message: 'The roster is full.' });
+        }
+        me.active = active;
+        me.waitlisted = waitlisted && !active;
+        savePlayers(players);
+        res.json({ active: me.active, waitlisted: me.waitlisted });
+    } catch (e) {
+        res.status(500).json({ message: 'Error saving your status' });
+    }
+});
+
+// A vote in "Top Pick?".
+app.post('/api/pick', (req, res) => {
+    const { winnerId, loserId } = req.body || {};
+    try {
+        const players = readPlayers();
+        const winner = players.find(player => player.id === winnerId);
+        const loser = players.find(player => player.id === loserId);
+        if (!winner || !loser || winner === loser || isGoalie(winner) !== isGoalie(loser)) {
+            return res.status(422).json({ message: 'Invalid vote' });
+        }
+        winner.wins = (winner.wins || 0) + 1;
+        loser.losses = (loser.losses || 0) + 1;
+        savePlayers(players);
+        res.json({ message: 'Vote saved' });
+    } catch (e) {
+        res.status(500).json({ message: 'Error saving vote' });
     }
 });
 
@@ -494,6 +539,9 @@ app.post('/api/teams', (req, res) => {
     const { filename, teams, score, vote } = req.body || {};
     if (typeof filename !== 'string' || !TEAMS_FILE.test(filename)) return res.status(400).json({ message: 'Invalid filename' });
     
+    // Players may only vote; the teams and the score are for admins.
+    if ((teams || score) && sessionRole(req) !== 'admin') return res.status(403).json({ message: 'Admins only' });
+
     const filePath = path.join(DATA_DIR, filename);
     
     try {

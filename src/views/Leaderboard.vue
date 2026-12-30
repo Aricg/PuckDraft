@@ -1,9 +1,13 @@
 <template>
   <section class="leaderboard">
-    <h2>Player Leaderboard (Active Players)</h2>
+    <h2>Player Leaderboard</h2>
      <router-link to="/" class="nav-link">Back to Main App</router-link>
-    <ul v-if="rankedPlayers.length > 0">
-      <li v-for="(player, index) in rankedPlayers" :key="player.id">
+    <div class="tabs">
+      <button @click="showAll = false" :class="{ selected: !showAll }">Active ({{ rankedPlayers.length }})</button>
+      <button @click="showAll = true" :class="{ selected: showAll }">All ({{ rankedAllPlayers.length }})</button>
+    </div>
+    <ul v-if="shownPlayers.length > 0">
+      <li v-for="(player, index) in shownPlayers" :key="player.id">
         <span class="player-info">
           {{ index + 1 }}. {{ player.name }} ({{ player.position }})
         </span>
@@ -18,17 +22,21 @@
         </span>
       </li>
     </ul>
-    <p v-else>No active players to rank.</p>
+    <p v-else>No players to rank.</p>
   </section>
 </template>
 
 <script setup>
-import { inject } from 'vue';
+import { inject, ref, computed } from 'vue';
 
 // Inject necessary data/functions
 const rankedPlayers = inject('rankedPlayers');
+const rankedAllPlayers = inject('rankedAllPlayers');
 const calculateWinRatio = inject('calculateWinRatio');
 const userRole = inject('userRole');
+
+const showAll = ref(false);
+const shownPlayers = computed(() => showAll.value ? rankedAllPlayers.value : rankedPlayers.value);
 
 </script>
 
@@ -42,6 +50,23 @@ const userRole = inject('userRole');
   background-color: var(--section-bg-color);
   border-radius: 5px;
   transition: background-color 0.3s, border-color 0.3s;
+}
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.tabs button {
+  background: none;
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+}
+
+.tabs button.selected {
+  background-color: var(--button-bg-color);
+  color: var(--button-text-color);
 }
 
 .leaderboard ul {

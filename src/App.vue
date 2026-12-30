@@ -343,8 +343,8 @@ const calculateWinRatio = (player) => {
   return player.wins / totalGames;
 };
 
-const rankedPlayers = computed(() => {
-  return [...activePlayers.value].sort((a, b) => {
+const rankPlayers = (list) => {
+  return [...list].sort((a, b) => {
       const ratioB = calculateWinRatio(b);
       const ratioA = calculateWinRatio(a);
       if (ratioB !== ratioA) return ratioB - ratioA;
@@ -353,7 +353,9 @@ const rankedPlayers = computed(() => {
       if (totalGamesB !== totalGamesA) return totalGamesB - totalGamesA;
       return b.wins - a.wins;
   });
-});
+};
+const rankedPlayers = computed(() => rankPlayers(activePlayers.value));
+const rankedAllPlayers = computed(() => rankPlayers(players.value));
 
 
 // --- Core Methods (some provided) ---
@@ -900,6 +902,7 @@ provide('activeDefenseCount', activeDefenseCount);
 provide('activeGoalieCount', activeGoalieCount);
 provide('activePlayers', activePlayers);
 provide('rankedPlayers', rankedPlayers);
+provide('rankedAllPlayers', rankedAllPlayers);
 
 // Provide refs needed by children
 provide('newPlayerName', newPlayerName);

@@ -2,60 +2,31 @@
   <div class="login-container">
     <img src="/FNHL.jpg" alt="FNHL Logo" class="logo">
     <h1>FNHL beer league</h1>
-    <div class="login-form">
-      <select v-model="selectedPlayerId" class="player-select">
-        <option value="" disabled>Select your name</option>
-        <option v-for="player in sortedPlayers" :key="player.id" :value="player.id">
-          {{ player.name }}
-        </option>
-      </select>
-      <input type="password" v-model="password" placeholder="Password" @keyup.enter="handleLogin('player')" />
+    <a href="/auth/google" class="google-button"><img src="/google.svg" alt="" width="18" height="18">Sign in with Google</a>
+    <p v-if="googleFailed" class="error-message">Google sign-in did not work. Please try again.</p>
+    <form class="login-form" @submit.prevent="handleLogin">
+      <input type="password" v-model="password" placeholder="Admin password" autocomplete="current-password" />
       <div class="login-buttons">
-        <button @click="handleLogin('player')">Login as Player</button>
-        <button @click="handleLogin('admin')">Login as Admin</button>
+        <button type="submit">Login as Admin</button>
       </div>
       <p v-if="error" class="error-message">{{ error }}</p>
-    </div>
+    </form>
+    <p><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a></p>
   </div>
 </template>
 
 <script setup>
-import { ref, inject, onMounted, computed } from 'vue';
+import { ref, inject } from 'vue';
+import { useRoute } from 'vue-router';
 
 const password = ref('');
 const error = ref('');
-const login = inject('login'); // Inject the login function from App.vue
-const players = ref([]);
-const selectedPlayerId = ref("");
+const googleFailed = useRoute().query.error === 'google';
+const loginAdmin = inject('loginAdmin'); // From App.vue
 
-const sortedPlayers = computed(() => {
-  return [...players.value].sort((a, b) => a.name.localeCompare(b.name));
-});
-
-onMounted(async () => {
+const handleLogin = async () => {
   try {
-    const response = await fetch('/api/player-names');
-    if (!response.ok) throw new Error('Failed to fetch players list.');
-    players.value = await response.json();
-  } catch (err) {
-    error.value = err.message;
-    console.error("Failed to load players for login dropdown:", err);
-  }
-});
-
-
-const handleLogin = async (role) => {
-  let user = null;
-  if (role === 'player') {
-    if (!selectedPlayerId.value) {
-      error.value = 'Please select your name.';
-      return;
-    }
-    user = players.value.find(p => p.id === selectedPlayerId.value);
-  }
-
-  try {
-    const success = await login(password.value, role, user);
+    const success = await loginAdmin(password.value);
     error.value = success ? '' : 'Incorrect password.';
   } catch (err) {
     error.value = 'Could not log in. Please try again.';
@@ -65,13 +36,25 @@ const handleLogin = async (role) => {
 </script>
 
 <style scoped>
-.player-select {
-  width: 272px; /* To match input width */
-  padding: 10px;
-  font-size: 1rem;
-  margin-bottom: 15px;
-  border: 1px solid var(--border-color);
+.google-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 1px solid #747775;
   border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.google-button:hover {
+  background: #f2f2f2;
+}
+
+.login-form {
+  margin-top: 40px;
 }
 
 .login-container {

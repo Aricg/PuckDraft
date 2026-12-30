@@ -140,6 +140,7 @@
               Dues: $
               <input type="text" v-model.number="player.balanceDue" class="balance-input">
             </label>
+            <button @click="unlinkGoogle(player)" class="unlink-btn" v-if="userRole === 'admin' && linkedAccounts[player.id]" :title="linkedAccounts[player.id].email">Unlink Google</button>
             <button @click="deletePlayer(player.id)" class="delete-btn" v-if="userRole === 'admin'">Delete</button>
           </span>
         </li>
@@ -386,6 +387,8 @@ const displayRoster = computed(() => {
 
 const addPlayer = inject('addPlayer');
 const deletePlayer = inject('deletePlayer');
+const linkedAccounts = inject('linkedAccounts');
+const unlinkGoogle = inject('unlinkGoogle');
 // vote is removed
 const generateTeams = inject('generateTeams');
 const onDragStart = inject('onDragStart');
@@ -610,6 +613,12 @@ const swapPreview = computed(() => {
   cursor: pointer;
   font-size: 0.8em;
   margin-left: 10px; /* Add some space between checkbox and button */
+}
+
+.unlink-btn {
+  padding: 3px 8px;
+  border: 1px solid var(--border-color);
+  font-size: 0.8em;
 }
 
 .delete-btn:hover {

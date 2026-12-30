@@ -66,32 +66,17 @@ const isGameCancelled = computed(() => {
   return cancelledDate.getTime() === nextGameDay.getTime();
 });
 
-const login = async (password, role, user) => {
+// Players come in through Google; only admins have a password.
+const loginAdmin = async (password) => {
   const response = await fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role, password }),
+    body: JSON.stringify({ role: 'admin', password }),
   });
 
   if (response.ok) {
-    isAuthenticated.value = true;
-    userRole.value = role;
-    localStorage.setItem('isAuthenticated', 'true');
-    localStorage.setItem('userRole', role);
-
-    let userToStore = user;
-    if (role === 'admin') {
-      // Create a default user object for admin sessions
-      userToStore = { name: 'Admin', id: 'admin' };
-    }
-    loggedInUser.value = userToStore;
-    localStorage.setItem('loggedInUser', JSON.stringify(userToStore));
-
-    loadPlayers(); // Load players on successful login
-    loadGameStatus(); // Load game status on successful login
-    loadTeamsForCurrentWeek(); // Check for existing teams file
-    router.push({ name: 'Home' });
-    return true; // Indicate success
+    window.location.assign('/'); // Starts the app again, now logged in
+    return true;
   }
   if (response.status !== 401) throw new Error(`HTTP error! status: ${response.status}`);
   return false; // Wrong password
@@ -411,10 +396,47 @@ const addPlayer = () => {
   // savePlayers() will be called by the watch
 };
 
+// --- Google accounts tied to roster names (admins only) ---
+const linkedAccounts = ref({}); // Player ID -> { email, name }
+
+const loadLinkedAccounts = async () => {
+  if (userRole.value !== 'admin') return;
+  try {
+    const response = await apiFetch('/api/google-links');
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    const links = await response.json();
+    linkedAccounts.value = Object.fromEntries(links.map(link => [link.playerId, link]));
+  } catch (error) {
+    console.error("Failed to load Google links:", error);
+  }
+};
+
+const removeLink = async (playerId) => {
+  try {
+    const response = await apiFetch('/api/google-links/unlink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId }),
+    });
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+    delete linkedAccounts.value[playerId];
+  } catch (error) {
+    console.error("Failed to unlink:", error);
+    alert('Failed to unlink the Google account.');
+  }
+};
+
+const unlinkGoogle = (player) => {
+  if (window.confirm(`Unlink ${player.name} from ${linkedAccounts.value[player.id].email}?`)) {
+    removeLink(player.id);
+  }
+};
+
 const deletePlayer = (playerId) => {
   const playerToDelete = players.value.find(p => p.id === playerId);
   if (playerToDelete && window.confirm(`Are you sure you want to delete ${playerToDelete.name}?`)) {
     players.value = players.value.filter(player => player.id !== playerId);
+    removeLink(playerId); // Also forget the Google account
     // savePlayers() will be called by the watch
   }
 };
@@ -472,6 +494,7 @@ onMounted(() => {
     loadPlayers();
     loadGameStatus();
     loadTeamsForCurrentWeek();
+    loadLinkedAccounts();
   }
 });
 watch(players, savePlayers, { deep: true });
@@ -829,7 +852,9 @@ const executeSwap = () => {
 
 
 // --- Provide data and methods to child components ---
-provide('login', login);
+provide('loginAdmin', loginAdmin);
+provide('linkedAccounts', linkedAccounts);
+provide('unlinkGoogle', unlinkGoogle);
 provide('isAuthenticated', isAuthenticated);
 provide('userRole', userRole);
 provide('players', players);

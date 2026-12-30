@@ -9,10 +9,14 @@ const app = express();
 // --- Configuration ---
 const PORT = process.env.PORT || 5173;
 const API_KEY = process.env.API_KEY; 
-// Shared login passwords, one per role. Without them nobody can log in.
-const PASSWORDS = {
-    player: process.env.PLAYER_PASSWORD,
-    admin: process.env.ADMIN_PASSWORD
+// The admins' shared password. Players sign in with Google.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const GOOGLE = {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI || 'https://fnhl.ca/auth/google/callback',
+    // On the server this is a local Nginx address, because the app may not connect to the internet itself.
+    tokenUrl: process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token'
 };
 // Signs the login cookie. Without it, a restart logs everybody out.
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -104,7 +108,7 @@ const requireApiKey = (req, res, next) => {
 };
 
 // --- Login ---
-// The cookie holds the role and an expiry date, signed so that it cannot be forged.
+// The signed cookie holds either "admin" or the ID of a Google account, and an expiry date.
 const SESSION_COOKIE = 'puckdraft_session';
 const SESSION_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -113,23 +117,50 @@ function sameText(a, b) {
     return crypto.timingSafeEqual(hash(a), hash(b));
 }
 
-// The password is part of the signature, so changing it ends the old logins.
-function sign(role, expires) {
-    return crypto.createHmac('sha256', SESSION_SECRET)
-        .update(`${role}.${expires}.${PASSWORDS[role]}`).digest('hex');
+// The password is part of the admin signature, so changing it ends the old admin logins.
+function sign(who, expires) {
+    const text = who === 'admin' ? `admin.${expires}.${ADMIN_PASSWORD}` : `google:${who}.${expires}`;
+    return crypto.createHmac('sha256', SESSION_SECRET).update(text).digest('hex');
 }
 
-function sessionRole(req) {
+function readCookie(req, name) {
     const cookie = (req.headers.cookie || '').split(';')
         .map(part => part.trim())
-        .find(part => part.startsWith(`${SESSION_COOKIE}=`));
-    if (!cookie) return null;
-
-    const [role, expires, signature] = cookie.slice(SESSION_COOKIE.length + 1).split('.');
-    if (!Object.hasOwn(PASSWORDS, role) || !PASSWORDS[role]) return null;
-    if (!signature || !sameText(signature, sign(role, expires))) return null;
-    return Number(expires) > Date.now() ? role : null;
+        .find(part => part.startsWith(`${name}=`));
+    return cookie ? cookie.slice(name.length + 1) : '';
 }
+
+const readPlayers = () => JSON.parse(fs.readFileSync(PLAYERS_FILE, 'utf-8'));
+
+// Which Google account belongs to which player: { googleId: { playerId, email, name } }.
+// Kept apart from players.json, which every player can read and save.
+const LINKS_FILE = path.join(DATA_DIR, 'google-links.json');
+const readLinks = () => fs.existsSync(LINKS_FILE) ? JSON.parse(fs.readFileSync(LINKS_FILE, 'utf-8')) : {};
+
+function saveLinks(links) {
+    const temporary = `${LINKS_FILE}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(links, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(temporary, LINKS_FILE);
+}
+
+function linkedPlayer(googleId) {
+    const links = readLinks();
+    if (!Object.hasOwn(links, googleId)) return null;
+    return readPlayers().find(player => player.id === links[googleId].playerId) || null;
+}
+
+// { role: 'admin' }, { role: 'player', googleId, player }, { role: null, googleId } before
+// a name is picked, or null. Looked up each time, so unlinking a name ends its login at once.
+function readSession(req) {
+    const [who, expires, signature] = readCookie(req, SESSION_COOKIE).split('.');
+    if (!signature || !(who === 'admin' ? ADMIN_PASSWORD : /^\d+$/.test(who))) return null;
+    if (!sameText(signature, sign(who, expires)) || !(Number(expires) > Date.now())) return null;
+    if (who === 'admin') return { role: 'admin' };
+    const player = linkedPlayer(who);
+    return { role: player ? 'player' : null, googleId: who, player };
+}
+
+const sessionRole = (req) => readSession(req)?.role || null;
 
 const requireLogin = (req, res, next) => {
     if (sessionRole(req)) return next();
@@ -143,29 +174,169 @@ const requireAdmin = (req, res, next) => {
 
 const cookieOptions = (req) => ({ httpOnly: true, sameSite: 'lax', secure: req.secure, path: '/' });
 
-// Names for the login page: the only player data served without a login.
-app.get('/api/player-names', (req, res) => {
-    try {
-        const players = JSON.parse(fs.readFileSync(PLAYERS_FILE, 'utf-8'));
-        res.json(players.map(({ id, name }) => ({ id, name })));
-    } catch (e) {
-        res.status(500).json({ message: 'Error reading player data' });
-    }
+function startSession(req, res, who) {
+    const expires = Date.now() + SESSION_MS;
+    res.cookie(SESSION_COOKIE, `${who}.${expires}.${sign(who, expires)}`, { ...cookieOptions(req), maxAge: SESSION_MS });
+}
+
+app.get('/api/me', (req, res) => {
+    const session = readSession(req);
+    const player = session?.player;
+    res.set('Cache-Control', 'no-store').json({
+        role: session?.role || null,
+        player: player ? { id: player.id, name: player.name } : null,
+        mustPickName: Boolean(session && !session.role)
+    });
 });
 
 app.post('/api/login', (req, res) => {
     const { role, password } = req.body || {};
-    if (!Object.hasOwn(PASSWORDS, role) || !PASSWORDS[role] || !sameText(password, PASSWORDS[role])) {
+    if (role !== 'admin' || !ADMIN_PASSWORD || !sameText(password, ADMIN_PASSWORD)) {
         return res.status(401).json({ message: 'Incorrect password.' });
     }
-    const expires = Date.now() + SESSION_MS;
-    res.cookie(SESSION_COOKIE, `${role}.${expires}.${sign(role, expires)}`, { ...cookieOptions(req), maxAge: SESSION_MS });
+    startSession(req, res, 'admin');
     res.json({ role });
 });
 
 app.post('/api/logout', (req, res) => {
     res.clearCookie(SESSION_COOKIE, cookieOptions(req));
     res.json({ message: 'Logged out' });
+});
+
+// --- Sign in with Google ---
+// This cookie ties Google's answer to the browser that asked: state, nonce and PKCE verifier.
+const FLOW_COOKIE = 'puckdraft_google';
+const flowCookieOptions = (req) => ({ ...cookieOptions(req), path: '/auth/google' });
+const randomText = () => crypto.randomBytes(32).toString('base64url');
+
+app.get('/auth/google', (req, res) => {
+    if (!GOOGLE.clientId || !GOOGLE.clientSecret) return res.redirect('/login?error=google');
+    // Google always returns to the same host, so the cookie has to be set there (not on www).
+    const home = new URL(GOOGLE.redirectUri);
+    if (req.headers.host !== home.host) return res.redirect(`${home.origin}/auth/google`);
+
+    const [state, nonce, verifier] = [randomText(), randomText(), randomText()];
+    res.cookie(FLOW_COOKIE, `${state}.${nonce}.${verifier}`, { ...flowCookieOptions(req), maxAge: 10 * 60 * 1000 });
+    res.set('Cache-Control', 'no-store').redirect('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+        client_id: GOOGLE.clientId,
+        redirect_uri: GOOGLE.redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state,
+        nonce,
+        code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+        prompt: 'select_account'
+    }));
+});
+
+// Trades the code for the account's details. The ID token's signature is not checked, because
+// it comes straight from Google over HTTPS and never passes through the browser.
+async function googleAccount(code, nonce, verifier) {
+    const response = await fetch(GOOGLE.tokenUrl, {
+        method: 'POST',
+        body: new URLSearchParams({
+            client_id: GOOGLE.clientId,
+            client_secret: GOOGLE.clientSecret,
+            redirect_uri: GOOGLE.redirectUri,
+            grant_type: 'authorization_code',
+            code,
+            code_verifier: verifier
+        }),
+        signal: AbortSignal.timeout(10000)
+    });
+    const answer = await response.json();
+    if (!response.ok) throw new Error(`Google answered ${response.status} ${answer.error}`);
+
+    const account = JSON.parse(Buffer.from(answer.id_token.split('.')[1], 'base64url').toString('utf-8'));
+    const valid = ['https://accounts.google.com', 'accounts.google.com'].includes(account.iss)
+        && account.aud === GOOGLE.clientId
+        && account.exp * 1000 > Date.now()
+        && account.nonce === nonce
+        && /^\d+$/.test(account.sub);
+    if (!valid) throw new Error('Google sent an ID token that is not for this login');
+    return account;
+}
+
+// Details of accounts that have not picked a name yet. Only in memory: nothing is saved before that.
+const newAccounts = new Map();
+
+app.get('/auth/google/callback', async (req, res) => {
+    const [state, nonce, verifier] = readCookie(req, FLOW_COOKIE).split('.');
+    res.clearCookie(FLOW_COOKIE, flowCookieOptions(req));
+    res.set('Cache-Control', 'no-store');
+    try {
+        if (!verifier || typeof req.query.code !== 'string' || !sameText(req.query.state, state)) {
+            return res.redirect('/login?error=google');
+        }
+        const account = await googleAccount(req.query.code, nonce, verifier);
+        startSession(req, res, account.sub);
+        if (linkedPlayer(account.sub)) return res.redirect('/');
+        if (newAccounts.size >= 1000) newAccounts.delete(newAccounts.keys().next().value);
+        newAccounts.set(account.sub, { email: account.email || '', name: account.name || '' });
+        res.redirect('/claim');
+    } catch (e) {
+        console.error('Google sign-in failed:', e.message, e.cause?.code || '');
+        res.redirect('/login?error=google');
+    }
+});
+
+const requireNewAccount = (req, res, next) => {
+    const session = readSession(req);
+    if (!session) return res.status(401).json({ message: 'Please log in' });
+    if (session.role) return res.status(409).json({ message: 'You already have a name.' });
+    // After a restart the account's details are gone: sign in with Google again.
+    if (!newAccounts.has(session.googleId)) return res.status(401).json({ message: 'Please log in' });
+    req.googleId = session.googleId;
+    next();
+};
+
+function freePlayers() {
+    const taken = new Set(Object.values(readLinks()).map(link => link.playerId));
+    return readPlayers().filter(player => !taken.has(player.id));
+}
+
+// The names nobody has picked yet, for a new Google account.
+app.get('/api/free-names', requireNewAccount, (req, res) => {
+    try {
+        res.json(freePlayers().map(({ id, name, position }) => ({ id, name, position })));
+    } catch (e) {
+        res.status(500).json({ message: 'Error reading player data' });
+    }
+});
+
+app.post('/api/claim', requireNewAccount, (req, res) => {
+    try {
+        const player = freePlayers().find(({ id }) => id === req.body?.playerId);
+        if (!player) return res.status(409).json({ message: 'That name is taken. Pick another, or ask an admin.' });
+        const links = readLinks();
+        links[req.googleId] = { playerId: player.id, ...newAccounts.get(req.googleId) };
+        saveLinks(links);
+        newAccounts.delete(req.googleId);
+        res.json({ id: player.id, name: player.name });
+    } catch (e) {
+        console.error('Error saving a Google link:', e.message);
+        res.status(500).json({ message: 'Error saving your name' });
+    }
+});
+
+app.get('/api/google-links', requireAdmin, (req, res) => {
+    try {
+        res.json(Object.values(readLinks()));
+    } catch (e) {
+        res.status(500).json({ message: 'Error reading Google links' });
+    }
+});
+
+app.post('/api/google-links/unlink', requireAdmin, (req, res) => {
+    try {
+        const links = readLinks();
+        saveLinks(Object.fromEntries(Object.entries(links).filter(([, link]) => link.playerId !== req.body?.playerId)));
+        res.json({ message: 'Unlinked' });
+    } catch (e) {
+        console.error('Error unlinking:', e.message);
+        res.status(500).json({ message: 'Error unlinking' });
+    }
 });
 
 // Everything below needs a login, except the camera's own upload address.

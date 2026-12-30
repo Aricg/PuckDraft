@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import Home from '../views/Home.vue';
 import Login from '../views/Login.vue';
+import Claim from '../views/Claim.vue';
 import Leaderboard from '../views/Leaderboard.vue';
 import Pick from '../views/Pick.vue';
 import PreviousGames from '../views/PreviousGames.vue';
@@ -17,6 +18,11 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: Login,
+  },
+  {
+    path: '/claim',
+    name: 'Claim',
+    component: Claim,
   },
   {
     path: '/leader',

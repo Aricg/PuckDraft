@@ -24,7 +24,7 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
     ```
 2.  **Run the development servers**, each in its own terminal:
     ```bash
-    PORT=3000 PLAYER_PASSWORD=player ADMIN_PASSWORD=admin node server.js
+    PORT=3000 ADMIN_PASSWORD=admin node server.js
     ```
     ```bash
     npm run serve
@@ -38,11 +38,22 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 
 | Name | Purpose |
 | --- | --- |
-| `PLAYER_PASSWORD`, `ADMIN_PASSWORD` | The shared login passwords. Without them nobody can log in. |
+| `ADMIN_PASSWORD` | The admins' shared login password. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google OAuth client players sign in with. |
+| `GOOGLE_REDIRECT_URI` | The callback registered with Google. Defaults to `https://fnhl.ca/auth/google/callback`. |
+| `GOOGLE_TOKEN_URL` | Where to trade Google's code for the account. Defaults to Google; set it when the app can only reach a local proxy. |
 | `SESSION_SECRET` | Signs the login cookie. Any long random text. Without it, a restart logs everybody out. |
 | `API_KEY` | Key the rink camera sends with its pictures to `/cam`. |
 | `PORT` | Defaults to 5173. |
 
+## Logging in
+
+Players sign in with Google. The first time, they pick their name from the roster, and the account is then tied to it.
+An admin can undo that with "Unlink Google" next to the name. Admins use the password on `/login`.
+
+`/`, `/privacy` and `/terms` are public pages in `public/`; `server.js` serves them, so `npm run serve` alone does not.
+
 ## Data Storage
 
-`server.js` keeps the roster, teams and scores as JSON files in `data/`. Reading or changing them requires a login.
+`server.js` keeps the roster, teams and scores as JSON files in `data/`. Reading or changing them requires a login. `data/google-links.json`
+ties Google accounts to players and must never be committed.

@@ -364,6 +364,16 @@ app.post('/api/teams', (req, res) => {
     }
 });
 
+// --- Public pages, readable without a login ---
+const page = (name) => (req, res) => res.sendFile(path.join(__dirname, 'dist', `${name}.html`));
+app.get('/privacy', page('privacy'));
+app.get('/terms', page('terms'));
+// The front page is the app for people who are logged in, and an introduction for everybody else.
+app.get('/', (req, res) => {
+    res.set('Cache-Control', 'private, no-cache');
+    page(sessionRole(req) ? 'index' : 'welcome')(req, res);
+});
+
 // --- Serve Vue App (Production) ---
 app.use(express.static(path.join(__dirname, 'dist')));
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));

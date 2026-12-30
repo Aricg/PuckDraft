@@ -11,9 +11,9 @@
           <router-link to="/">Home</router-link> |
         </template>
         <router-link to="/pick">Top Pick?</router-link> |
-        <router-link to="/previous-games">Previous Games</router-link> |
-        <router-link to="/cam">Cam</router-link>
+        <router-link to="/previous-games">Previous Games</router-link>
         <template v-if="userRole === 'admin'"> |
+          <router-link to="/cam">Cam</router-link> |
           <router-link to="/leader">Leaderboard</router-link>
         </template>
         | <a href="#" @click.prevent="logout">Logout</a>

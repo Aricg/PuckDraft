@@ -8,6 +8,6 @@ const api = 'http://127.0.0.1:3000';
 export default defineConfig({
   plugins: [vue()],
   server: {
-    proxy: { '/api': api, '/auth': api, '/uploads': api },
+    proxy: { '/api': api, '/auth': api },
   },
 });

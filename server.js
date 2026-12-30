@@ -1,5 +1,4 @@
 const express = require('express');
-const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const http = require('http'); // For the hit counter
@@ -9,7 +8,6 @@ const app = express();
 
 // --- Configuration ---
 const PORT = process.env.PORT || 5173;
-const API_KEY = process.env.API_KEY; 
 const FISHTANK_API_KEY = process.env.FISHTANK_API_KEY;
 // Everybody signs in with Google; there are no passwords.
 const GOOGLE = {
@@ -21,13 +19,9 @@ const GOOGLE = {
 };
 // Signs the login cookie. Without it, a restart logs everybody out.
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const UPLOAD_DIR = path.join(__dirname, 'public/uploads');
 const DATA_DIR = path.join(__dirname, 'data');
 
 // Ensure directories exist
-if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
 if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
 }
@@ -92,22 +86,6 @@ app.use((req, res, next) => {
     if (!/^\/(api\/)?cam\/live/.test(req.path)) hitCount++;
     next();
 });
-
-// --- Auth Middleware (Smell First) ---
-const requireApiKey = (req, res, next) => {
-    // Check Query or Headers (Available before body parsing)
-    const key = req.query.api_key || req.headers['x-api-key'];
-    
-    if (!API_KEY) {
-        return res.status(500).send('Server Misconfiguration: API_KEY missing');
-    }
-
-    if (key === API_KEY) {
-        return next(); // Key is good, proceed to upload
-    }
-
-    return res.status(403).send('Forbidden: Invalid API Key. Send in URL (?api_key=...) or Header (x-api-key).');
-};
 
 // --- Login ---
 // The signed cookie holds the ID of a Google account and an expiry date.
@@ -331,54 +309,8 @@ app.post('/api/google-links/unlink', requireAdmin, (req, res) => {
     }
 });
 
-// Everything below needs a login, except the camera's own upload address.
-app.use(['/api', '/uploads'], requireLogin);
-
-// --- Camera Upload Endpoint ---
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        // Get device name from body (sanitize it)
-        let name = req.body.name || 'unknown';
-        name = name.replace(/[^a-zA-Z0-9-_]/g, ''); 
-        
-        // Get current date for folder structure (YYYY-MM-DD)
-        const date = new Date().toISOString().split('T')[0];
-        
-        // Create directory: public/uploads/{name}/{date}
-        const deviceDir = path.join(UPLOAD_DIR, name, date);
-
-        if (!fs.existsSync(deviceDir)) {
-            fs.mkdirSync(deviceDir, { recursive: true });
-        }
-        
-        cb(null, deviceDir);
-    },
-    filename: (req, file, cb) => {
-        // Filename is just the timestamp
-        const filename = `${Date.now()}${path.extname(file.originalname)}`;
-        cb(null, filename);
-    }
-});
-
-const upload = multer({ 
-    storage: storage,
-    limits: { fileSize: 5 * 1024 * 1024 },
-    fileFilter: (req, file, cb) => {
-        if (file.mimetype.startsWith('image/')) {
-            cb(null, true);
-        } else {
-            cb(new Error('Only image files are allowed!'), false);
-        }
-    }
-});
-
-// Protect route with requireApiKey BEFORE upload.single
-app.post('/cam', requireApiKey, upload.single('imageFile'), (req, res) => {
-    if (!req.file) return res.status(400).send('No file uploaded.');
-    
-    console.log(`Received image from ${req.body.name || 'unknown'}: ${req.file.filename}`);
-    res.send('Upload successful');
-});
+// Everything below needs a login, except the fish tank camera's own upload address.
+app.use('/api', requireLogin);
 
 // --- Fish tank, live and for admins only ---
 addFishTank(app, {
@@ -386,52 +318,6 @@ addFishTank(app, {
     sameText,
     requireAdmin,
     isAdmin: (req) => sessionRole(req) === 'admin'
-});
-
-// 5. Camera Images API
-app.get('/api/cam/images', (req, res) => {
-    try {
-        if (!fs.existsSync(UPLOAD_DIR)) {
-            return res.json({});
-        }
-
-        const devices = fs.readdirSync(UPLOAD_DIR).filter(f => fs.statSync(path.join(UPLOAD_DIR, f)).isDirectory());
-        const result = {};
-
-        devices.forEach(device => {
-            result[device] = {};
-            const devicePath = path.join(UPLOAD_DIR, device);
-            const dates = fs.readdirSync(devicePath).filter(f => fs.statSync(path.join(devicePath, f)).isDirectory());
-
-            dates.forEach(date => {
-                result[device][date] = [];
-                const datePath = path.join(devicePath, date);
-                const files = fs.readdirSync(datePath);
-
-                files.forEach(file => {
-                    if (file.match(/\.(jpg|jpeg|png|gif)$/i)) {
-                        // timestamp is the filename without extension
-                        const timestamp = parseInt(file.split('.')[0]);
-                        if (!isNaN(timestamp)) {
-                            result[device][date].push({
-                                url: `/uploads/${device}/${date}/${file}`,
-                                timestamp: timestamp,
-                                filename: file
-                            });
-                        }
-                    }
-                });
-                
-                // Sort by timestamp
-                result[device][date].sort((a, b) => a.timestamp - b.timestamp);
-            });
-        });
-
-        res.json(result);
-    } catch (e) {
-        console.error("Error listing images:", e);
-        res.status(500).json({ message: 'Error listing images' });
-    }
 });
 
 // --- API Endpoints (Ported from vite.config.js) ---
@@ -595,7 +481,10 @@ app.get('/', (req, res) => {
 
 // --- Serve Vue App (Production) ---
 app.use(express.static(path.join(__dirname, 'dist')));
-app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+// The rink camera's old pictures are still on the disk, but are not shown to anybody.
+app.use('/uploads', (req, res) => res.status(404).send('Not found'));
+// The Cam page is for admins.
+app.get('/cam', (req, res, next) => sessionRole(req) === 'admin' ? next() : res.redirect('/'));
 
 // Handle client-side routing
 app.get(/.*/, (req, res) => {

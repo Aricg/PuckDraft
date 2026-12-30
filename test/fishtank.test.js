@@ -11,7 +11,7 @@ const PORT = 5391;
 const SITE = `http://127.0.0.1:${PORT}`;
 const root = path.join(__dirname, '..');
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8]), crypto.randomBytes(20000), Buffer.from([0xff, 0xd9])]);
-const env = { ...process.env, PORT, SESSION_SECRET: 'test-session', API_KEY: 'test-rink', FISHTANK_API_KEY: 'test-tank' };
+const env = { ...process.env, PORT, SESSION_SECRET: 'test-session', FISHTANK_API_KEY: 'test-tank' };
 let folder, server;
 
 const cookie = (id, expires = Date.now() + 60000) => {
@@ -57,7 +57,7 @@ test('only admins reach the stream and its status', async () => {
 
 test('the camera needs its own key, in the header', async () => {
     assert.equal((await post({ 'x-api-key': '' })).status, 403);
-    assert.equal((await post({ 'x-api-key': 'test-rink' })).status, 403);
+    assert.equal((await post({ 'x-api-key': 'wrong' })).status, 403);
     const inAddress = await fetch(`${SITE}/cam/live?api_key=test-tank`, { method: 'POST', body: JPEG });
     assert.equal(inAddress.status, 403);
 });
@@ -102,16 +102,30 @@ test('a stream ends when its viewer stops being an admin', { timeout: 20000 }, a
     }
 });
 
-test('nothing is saved, and the rink camera works as before', async () => {
-    const uploads = path.join(folder, 'public/uploads');
-    assert.deepEqual(fs.readdirSync(uploads), []);
+test('nothing is saved', () => {
+    assert.equal(fs.existsSync(path.join(folder, 'public')), false);
+});
 
-    const form = new FormData();
-    form.append('name', 'rink');
-    form.append('imageFile', new Blob([JPEG], { type: 'image/jpeg' }), 'capture.jpg');
-    assert.equal((await fetch(`${SITE}/cam?api_key=test-rink`, { method: 'POST', body: form })).status, 200);
-    const images = await (await fetch(`${SITE}/api/cam/images`, { headers: PLAYER })).json();
-    const [[picture]] = Object.values(images.rink);
-    assert.equal((await fetch(SITE + picture.url, { headers: PLAYER })).status, 200);
-    assert.equal((await fetch(SITE + picture.url)).status, 401);
+test('the rink camera is gone, and its old pictures are not served', async () => {
+    const pictures = path.join(folder, 'public/uploads/GPARK');
+    fs.mkdirSync(pictures, { recursive: true });
+    fs.writeFileSync(path.join(pictures, '1.jpg'), JPEG);
+    for (const headers of [{}, PLAYER, ADMIN]) {
+        assert.equal((await fetch(`${SITE}/uploads/GPARK/1.jpg`, { headers })).status, 404);
+        const list = await fetch(`${SITE}/api/cam/images`, { headers });
+        assert.doesNotMatch(await list.text(), /GPARK/);
+    }
+    assert.equal((await fetch(`${SITE}/cam`, { method: 'POST', body: JPEG })).status, 404);
+    assert.ok(fs.existsSync(path.join(pictures, '1.jpg')));
+});
+
+test('only admins get the Cam page', async () => {
+    fs.mkdirSync(path.join(folder, 'dist'));
+    fs.writeFileSync(path.join(folder, 'dist/index.html'), 'the app');
+    for (const headers of [{}, PLAYER]) {
+        const page = await fetch(`${SITE}/cam`, { headers, redirect: 'manual' });
+        assert.equal(page.status, 302);
+        assert.equal(page.headers.get('location'), '/');
+    }
+    assert.equal(await (await fetch(`${SITE}/cam`, { headers: ADMIN })).text(), 'the app');
 });

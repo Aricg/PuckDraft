@@ -53,7 +53,7 @@ const routes = [
     path: '/cam',
     name: 'Cam',
     component: Cam,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, requiresAdmin: true },
   },
 ];
 
@@ -70,6 +70,8 @@ router.beforeEach((to, from, next) => {
     next({ name: 'Login' });
   } else if (to.name === 'Login' && isAuthenticated) {
     // If user is authenticated and tries to visit login page, redirect to home
+    next({ name: 'Home' });
+  } else if (to.meta.requiresAdmin && localStorage.getItem('userRole') !== 'admin') {
     next({ name: 'Home' });
   } else {
     // Otherwise, allow navigation

@@ -42,7 +42,6 @@ This web application helps manage a roster for a beer league (like the FNHL), ra
 | `GOOGLE_REDIRECT_URI` | The callback registered with Google. Defaults to `https://fnhl.ca/auth/google/callback`. |
 | `GOOGLE_TOKEN_URL` | Where to trade Google's code for the account. Defaults to Google; set it when the app can only reach a local proxy. |
 | `SESSION_SECRET` | Signs the login cookie. Any long random text. Without it, a restart logs everybody out. |
-| `API_KEY` | Key the rink camera sends with its pictures to `/cam`. |
 | `FISHTANK_API_KEY` | Key the fish tank camera sends in the `x-api-key` header to `/cam/live`. Without it, that camera is refused. |
 | `PORT` | Defaults to 5173. |
 
@@ -57,7 +56,7 @@ Players can only change their own in/out and waitlist status and vote; the serve
 
 ## Fish tank
 
-Admins see a live fish tank camera on the Cam page. `fishtank.js` keeps only the newest picture, in memory.
+The Cam page is for admins and shows a live fish tank camera. `fishtank.js` keeps only the newest picture, in memory.
 
 Run the tests with `npm test`.
 
